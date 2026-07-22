@@ -7,7 +7,13 @@ function isLocalhost(request: Request): boolean {
 
 export async function GET(request: Request) {
   if (!isLocalhost(request)) {
-    return Response.json({ error: "Forbidden" }, { status: 403 });
+    return Response.json(
+      {
+        error: "This endpoint is only available on localhost.",
+        code: "LOCALHOST_ONLY",
+      },
+      { status: 403 },
+    );
   }
   const config = getProjectConfig();
   return Response.json(config);
@@ -15,7 +21,13 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   if (!isLocalhost(request)) {
-    return Response.json({ error: "Forbidden" }, { status: 403 });
+    return Response.json(
+      {
+        error: "This endpoint is only available on localhost.",
+        code: "LOCALHOST_ONLY",
+      },
+      { status: 403 },
+    );
   }
   try {
     const body = (await request.json()) as ProjectDataConfig;

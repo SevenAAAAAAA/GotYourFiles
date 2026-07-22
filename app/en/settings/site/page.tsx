@@ -23,6 +23,7 @@ export default function SiteSettingsPageEN() {
         texts={{
           loadingLabel: "Loading configuration...",
           errorLabel: "Load failed",
+          localhostOnlyErrorLabel: "This page is only available through localhost. Please open http://localhost:3000/settings/site instead.",
           saveLabel: "Save Configuration",
           savingLabel: "Saving...",
           savedLabel: "Saved",

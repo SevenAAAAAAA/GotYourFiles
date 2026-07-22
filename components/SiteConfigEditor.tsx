@@ -30,6 +30,7 @@ type ProjectDataConfig = {
 type Texts = {
   loadingLabel: string;
   errorLabel: string;
+  localhostOnlyErrorLabel: string;
   saveLabel: string;
   savingLabel: string;
   savedLabel: string;
@@ -51,6 +52,18 @@ type SiteConfigEditorProps = {
   texts: Texts;
 };
 
+type ApiErrorPayload = {
+  error?: string;
+  code?: string;
+};
+
+function getFriendlyErrorMessage(status: number, data: ApiErrorPayload, texts: Texts) {
+  if (status === 403 && data.code === "LOCALHOST_ONLY") {
+    return texts.localhostOnlyErrorLabel;
+  }
+  return data.error || `HTTP ${status}`;
+}
+
 export default function SiteConfigEditor({ texts }: SiteConfigEditorProps) {
   const [config, setConfig] = useState<ProjectDataConfig | null>(null);
   const [loading, setLoading] = useState(true);
@@ -64,8 +77,8 @@ export default function SiteConfigEditor({ texts }: SiteConfigEditorProps) {
     try {
       const res = await fetch("/api/projects/config");
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        setError(data.error || `HTTP ${res.status}`);
+        const data = (await res.json().catch(() => ({}))) as ApiErrorPayload;
+        setError(getFriendlyErrorMessage(res.status, data, texts));
         return;
       }
       setConfig((await res.json()) as ProjectDataConfig);
@@ -92,8 +105,8 @@ export default function SiteConfigEditor({ texts }: SiteConfigEditorProps) {
         body: JSON.stringify(config),
       });
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        setError(data.error || `HTTP ${res.status}`);
+        const data = (await res.json().catch(() => ({}))) as ApiErrorPayload;
+        setError(getFriendlyErrorMessage(res.status, data, texts));
         return;
       }
       setSaved(true);

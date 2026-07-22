@@ -23,6 +23,7 @@ export default function SiteSettingsPage() {
         texts={{
           loadingLabel: "加载配置中...",
           errorLabel: "加载失败",
+          localhostOnlyErrorLabel: "当前页面仅允许通过 localhost 访问，请使用 http://localhost:3000/settings/site 打开。",
           saveLabel: "保存配置",
           savingLabel: "保存中...",
           savedLabel: "已保存",
