@@ -37,21 +37,21 @@ export type ProjectDataConfig = {
 };
 
 export const defaultSiteZh: SiteLocale = {
-  siteName: "个人网站",
-  ownerName: "阿七",
-  heroTagline: "这个 BUG 能改！从定位到修复再到验证，问题会被稳稳解决。",
+  siteName: "GotYourFiles",
+  ownerName: "GotYourFiles",
+  heroTagline: "局域网文件分享站：浏览、打包下载、一键分发。",
 };
 
 export const defaultSiteEn: SiteLocale = {
-  siteName: "Personal Website",
-  ownerName: "SevenA",
-  heroTagline: "This bug can be fixed—trace it, patch it, verify it, and close it cleanly.",
+  siteName: "GotYourFiles",
+  ownerName: "GotYourFiles",
+  heroTagline: "LAN file sharing: browse, package, and distribute with one link.",
 };
 
 export const defaultSiteLinks: SiteLinks = {
   email: "mailto:your.email@example.com",
-  github: "https://github.com/SevenAAAAAAA",
-  linkedin: "https://www.linkedin.com/in/yourname",
+  github: "https://github.com/",
+  linkedin: "https://www.linkedin.com/",
 };
 
 export const defaultDirectoryEntryIgnoreRules: DirectoryEntryIgnoreRules = {
