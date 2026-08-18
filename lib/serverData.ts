@@ -9,7 +9,7 @@ import {
   type SiteLinks,
   type SiteLocale,
 } from "@/lib/data";
-import { getProjectConfig } from "@/lib/projectConfigLoader";
+import { getProjectConfig, resolveProjectLink } from "@/lib/projectConfigLoader";
 
 function toStringArray(input: unknown) {
   return Array.isArray(input) ? input.filter((item): item is string => typeof item === "string") : [];
@@ -26,7 +26,7 @@ function toProjectList(input: unknown): Project[] {
       title: typeof item.title === "string" ? item.title : "",
       description: typeof item.description === "string" ? item.description : "",
       tags: toStringArray(item.tags),
-      link: typeof item.link === "string" ? item.link : "",
+      link: resolveProjectLink(typeof item.link === "string" ? item.link : ""),
     }))
     .filter((item) => item.id && item.title && item.link);
 }

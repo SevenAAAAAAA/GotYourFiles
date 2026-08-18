@@ -5,6 +5,22 @@ const PROJECT_ROOT = process.cwd();
 const LOCAL_CONFIG_PATH = path.join(PROJECT_ROOT, "lib", "projects.config.json");
 const EXAMPLE_CONFIG_PATH = path.join(PROJECT_ROOT, "lib", "projects.config.example.json");
 
+/**
+ * 项目根路径的部署基准目录。
+ * 配置里的 link 支持两种写法：
+ * - 绝对路径（老配置，兼容）；
+ * - 相对路径（推荐），会解析到 PROJECTS_BASE_DIR 下。
+ * 部署者用符号链接或真实目录把工程放进 data/ 即可，换机器不用改配置。
+ */
+const PROJECTS_BASE_DIR = process.env.PROJECTS_BASE_DIR ?? path.join(PROJECT_ROOT, "data");
+
+export function resolveProjectLink(link: string): string {
+  if (path.isAbsolute(link)) {
+    return link;
+  }
+  return path.resolve(PROJECTS_BASE_DIR, link);
+}
+
 export type ProjectEntry = {
   id: string;
   title: string;

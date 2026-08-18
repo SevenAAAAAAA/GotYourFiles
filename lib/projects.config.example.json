@@ -5,7 +5,7 @@
       "title": "示例项目",
       "description": "这是一个示例项目，请在前端配置页面中替换为你的真实项目",
       "tags": ["示例"],
-      "link": "/path/to/your/project"
+      "link": "projects/example"
     }
   ],
   "projectsEn": [
@@ -14,7 +14,7 @@
       "title": "Example Project",
       "description": "This is an example project. Replace it with your real project on the settings page.",
       "tags": ["Example"],
-      "link": "/path/to/your/project"
+      "link": "projects/example"
     }
   ],
   "directoryEntryIgnoreRules": {
