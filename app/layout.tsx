@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { Github, Linkedin, Mail, Menu } from "lucide-react";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
@@ -8,6 +9,7 @@ import LangSwitcher from "@/components/LangSwitcher";
 import MoreFeatures from "@/components/MoreFeatures";
 import { SiteBrandLink, SiteOwnerName } from "@/components/SiteIdentity";
 import { getSiteEn, getSiteLinks, getSiteZh } from "@/lib/serverData";
+import { isLocalRequest } from "@/lib/serverAuth";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -49,11 +51,12 @@ export const viewport: Viewport = {
   themeColor: "black",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const isLocal = isLocalRequest(await headers());
   const siteZh = getSiteZh();
   const siteEn = getSiteEn();
   const siteLinks = getSiteLinks();
@@ -72,7 +75,7 @@ export default function RootLayout({
             <div className="hidden md:flex items-center gap-2">
               <LangSwitcher />
               <ThemeToggle />
-              <MoreFeatures />
+              <MoreFeatures isLocal={isLocal} />
             </div>
             <div className="md:hidden">
               <details>
@@ -80,7 +83,7 @@ export default function RootLayout({
                   <Menu className="h-5 w-5" />
                 </summary>
                 <div className="absolute right-4 mt-2 w-fit rounded-md border bg-background shadow">
-                  <div className="flex flex-col items-center gap-2 px-2 py-2"><LangSwitcher /><ThemeToggle /><MoreFeatures /></div>
+                  <div className="flex flex-col items-center gap-2 px-2 py-2"><LangSwitcher /><ThemeToggle /><MoreFeatures isLocal={isLocal} /></div>
                 </div>
               </details>
             </div>
