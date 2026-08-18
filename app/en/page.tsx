@@ -20,7 +20,7 @@ export default function HomeEN() {
       />
       <div className="absolute inset-0 flex items-center justify-center z-10">
         <div className="mx-auto max-w-4xl px-6 text-center space-y-4">
-          <h1 className="text-4xl md:text-6xl font-semibold tracking-tight text-foreground/90">Hi, I’m {siteEn.ownerName}</h1>
+          <h1 className="text-4xl md:text-6xl font-semibold tracking-tight text-foreground/90">{siteEn.siteName}</h1>
           <p className="text-base md:text-lg text-muted-foreground">{siteEn.heroTagline}</p>
           <div className="mt-4 flex items-center justify-center gap-3">
             <Link
