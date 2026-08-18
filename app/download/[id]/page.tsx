@@ -126,6 +126,7 @@ export default async function DownloadLandingPage({
             unknownTotalLabel: "未知总大小",
             startedHint: "进入页面后已自动开始下载。",
             successHint: "文件已处理完成并已触发浏览器保存。",
+            nativeHint: "文件较大，已触发浏览器直接下载，请查看浏览器下载栏。",
           }}
         />
       </div>

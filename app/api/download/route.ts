@@ -1,9 +1,12 @@
 import { spawn } from "node:child_process";
 import { createReadStream } from "node:fs";
-import { appendFile, readdir, stat } from "node:fs/promises";
+import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough, Readable } from "node:stream";
 import { getProjectsEn, getProjectsZh, shouldIgnoreDirectoryEntry } from "@/lib/serverData";
+import { isLanRequest } from "@/lib/serverAuth";
+import { appendLogLine } from "@/lib/logFile";
+import { cleanupExpiredCache } from "@/lib/zipCache";
 
 const RATE_LIMIT_WINDOW_MS = Number(process.env.DOWNLOAD_RATE_LIMIT_WINDOW_MS ?? "60000");
 const RATE_LIMIT_MAX_REQUESTS = Number(process.env.DOWNLOAD_RATE_LIMIT_MAX_REQUESTS ?? "30");
@@ -14,14 +17,10 @@ const DOWNLOAD_LOG_FILE = process.env.DOWNLOAD_LOG_FILE ?? path.join(process.cwd
 const rateLimitStore = new Map<string, number[]>();
 const folderSizeCache = new Map<string, { sizeBytes: number; expiresAt: number }>();
 const folderSizeInFlight = new Map<string, Promise<number>>();
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET,OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization",
-};
 
+// 纯局域网使用：不做 CORS 放开（同源请求不需要跨域头），也不再信任任何跨域来源
 function withCors(headers?: HeadersInit): HeadersInit {
-  return { ...CORS_HEADERS, ...(headers ?? {}) };
+  return headers ?? {};
 }
 
 function getProjectById(id: string) {
@@ -78,6 +77,7 @@ async function calculateDirectorySize(directoryPath: string) {
       continue;
     }
     const dirents = await readdir(currentPath, { withFileTypes: true });
+    const fileStatPromises: Promise<number>[] = [];
     for (const dirent of dirents) {
       if (shouldIgnoreDirectoryEntry(dirent.name) || dirent.isSymbolicLink()) {
         continue;
@@ -90,8 +90,16 @@ async function calculateDirectorySize(directoryPath: string) {
       if (!dirent.isFile()) {
         continue;
       }
-      const entryStats = await stat(entryPath);
-      totalBytes += entryStats.size;
+      // 同一层级内的文件 stat 并发执行；单个文件失败（权限等）按 0 计，不拖垮整体
+      fileStatPromises.push(
+        stat(entryPath)
+          .then((entryStats) => entryStats.size)
+          .catch(() => 0),
+      );
+    }
+    const sizes = await Promise.all(fileStatPromises);
+    for (const size of sizes) {
+      totalBytes += size;
     }
   }
   return totalBytes;
@@ -142,15 +150,22 @@ async function writeDownloadLog({
     status,
   })}\n`;
   try {
-    await appendFile(DOWNLOAD_LOG_FILE, logLine, "utf8");
+    await appendLogLine(DOWNLOAD_LOG_FILE, logLine);
   } catch {}
 }
 
 export async function GET(request: Request) {
+  // 纯局域网使用：下载仅限局域网/本机来源
+  if (!isLanRequest(request.headers)) {
+    return new Response("Forbidden", { status: 403, headers: withCors() });
+  }
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id");
   const rawRelative = searchParams.get("p") ?? "";
   const mode = searchParams.get("mode");
+
+  // 顺带清理过期的压缩缓存（compress/image-crawl 之外也能触发清理）
+  await cleanupExpiredCache().catch(() => {});
 
   if (!id) {
     return new Response("Missing id", { status: 400, headers: withCors() });
@@ -235,7 +250,7 @@ export async function GET(request: Request) {
       relativePath: safeRelative,
       status: "started",
     });
-    const zip = spawn("zip", ["-r", "-", folderName], {
+    const zip = spawn("zip", ["-r", "-", folderName, "-x", ".*", "*/.*", "-y"], {
       cwd: parentDir,
       stdio: ["ignore", "pipe", "pipe"],
     });

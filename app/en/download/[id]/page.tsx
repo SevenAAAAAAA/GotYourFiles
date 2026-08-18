@@ -126,6 +126,7 @@ export default async function DownloadLandingPageEN({
             unknownTotalLabel: "Unknown total size",
             startedHint: "Download starts automatically when this page opens.",
             successHint: "The file is processed and save has been triggered in your browser.",
+            nativeHint: "The file is large; the browser will download it directly. Check your download bar.",
           }}
         />
       </div>

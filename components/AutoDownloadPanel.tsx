@@ -12,6 +12,7 @@ type AutoDownloadTexts = {
   unknownTotalLabel: string;
   startedHint: string;
   successHint: string;
+  nativeHint: string;
 };
 
 type AutoDownloadPanelProps = {
@@ -20,6 +21,9 @@ type AutoDownloadPanelProps = {
   isDirectory: boolean;
   texts: AutoDownloadTexts;
 };
+
+/** 超过该大小（1GB）的文件不再用 fetch 装进内存，降级为浏览器原生下载。 */
+const MAX_MEMORY_DOWNLOAD_BYTES = 1024 * 1024 * 1024;
 
 function formatSize(sizeBytes: number) {
   const units = ["B", "KB", "MB", "GB", "TB"];
@@ -52,21 +56,74 @@ export default function AutoDownloadPanel({
   const [status, setStatus] = useState<"idle" | "downloading" | "success" | "error">("idle");
   const [downloadedBytes, setDownloadedBytes] = useState(0);
   const [totalBytes, setTotalBytes] = useState<number | null>(null);
+  const [nativeFallback, setNativeFallback] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const startedRef = useRef(false);
+  const runningRef = useRef(false);
   const fallbackName = useMemo(() => (isDirectory ? `${targetName}.zip` : targetName), [isDirectory, targetName]);
 
-  const startDownload = useCallback(() => {
+  const startDownload = useCallback(async () => {
+    if (runningRef.current) {
+      return;
+    }
+    runningRef.current = true;
     setStatus("downloading");
     setDownloadedBytes(0);
     setTotalBytes(null);
+    setNativeFallback(false);
     setErrorMessage("");
     try {
-      triggerNativeDownload(downloadHref, fallbackName);
+      const response = await fetch(downloadHref);
+      if (!response.ok) {
+        setStatus("error");
+        setErrorMessage(`HTTP ${response.status}`);
+        return;
+      }
+
+      const contentLengthHeader = response.headers.get("content-length");
+      const contentLength = contentLengthHeader ? Number(contentLengthHeader) : NaN;
+      const total = Number.isFinite(contentLength) && contentLength > 0 ? contentLength : null;
+      setTotalBytes(total);
+
+      // 超大文件：不装进内存，直接让浏览器原生下载（进度未知，如实说明）
+      if (total !== null && total > MAX_MEMORY_DOWNLOAD_BYTES) {
+        triggerNativeDownload(downloadHref, fallbackName);
+        setNativeFallback(true);
+        setStatus("success");
+        return;
+      }
+
+      const reader = response.body?.getReader();
+      if (!reader) {
+        throw new Error("response has no body");
+      }
+      const chunks: Uint8Array[] = [];
+      let received = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) {
+          break;
+        }
+        chunks.push(value);
+        received += value.byteLength;
+        setDownloadedBytes(received);
+      }
+
+      const blob = new Blob(chunks as BlobPart[]);
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = fallbackName;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
       setStatus("success");
     } catch (error) {
       setStatus("error");
       setErrorMessage(error instanceof Error ? error.message : "Unknown error");
+    } finally {
+      runningRef.current = false;
     }
   }, [downloadHref, fallbackName]);
 
@@ -75,11 +132,15 @@ export default function AutoDownloadPanel({
       return;
     }
     startedRef.current = true;
-    const timer = window.setTimeout(startDownload, 0);
+    const timer = window.setTimeout(() => {
+      void startDownload();
+    }, 0);
     return () => window.clearTimeout(timer);
   }, [startDownload]);
 
-  const progress = totalBytes && totalBytes > 0 ? Math.min(100, Math.round((downloadedBytes / totalBytes) * 100)) : null;
+  const progress =
+    totalBytes && totalBytes > 0 ? Math.min(100, Math.round((downloadedBytes / totalBytes) * 100)) : null;
+  const isIndeterminate = status === "downloading" && progress === null;
 
   return (
     <div className="mt-6 rounded-lg border bg-background p-4">
@@ -91,7 +152,7 @@ export default function AutoDownloadPanel({
       </div>
       <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-muted">
         <div
-          className={`h-full ${progress === null ? "w-2/5 animate-pulse" : ""} bg-foreground transition-all`}
+          className={`h-full ${isIndeterminate ? "w-2/5 animate-pulse" : ""} bg-foreground transition-all`}
           style={progress !== null ? { width: `${progress}%` } : undefined}
         />
       </div>
@@ -99,13 +160,20 @@ export default function AutoDownloadPanel({
         {texts.bytesLabel}: {formatSize(downloadedBytes)} / {totalBytes ? formatSize(totalBytes) : texts.unknownTotalLabel}
       </p>
       <p className="mt-1 text-xs text-muted-foreground">
-        {status === "success" ? texts.successHint : status === "error" ? errorMessage : texts.startedHint}
+        {status === "error"
+          ? errorMessage
+          : status === "success"
+            ? nativeFallback
+              ? texts.nativeHint
+              : texts.successHint
+            : texts.startedHint}
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <button
           type="button"
-          onClick={startDownload}
-          className="inline-flex rounded-md border px-4 py-2 text-sm hover:bg-accent"
+          onClick={() => void startDownload()}
+          disabled={status === "downloading"}
+          className="inline-flex rounded-md border px-4 py-2 text-sm hover:bg-accent disabled:opacity-50"
         >
           {texts.retryLabel}
         </button>
