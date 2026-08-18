@@ -1,40 +1,22 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  extractLanMessageStatus,
-  shouldSkipLanAutoDownloadByStatus,
-  parseLanAutoDownloadTask,
-  downloadLanAutoFile,
-} from "@/lib/client/lanParse";
 import FeaturePanel from "./FeaturePanel";
 
 type LanMsg = { id: string; ts: number; method: "GET" | "POST"; msg: string; from: string };
 
 export default function LanMessenger({ isEN, onBack }: { isEN: boolean; onBack: () => void }) {
-  const [lanHost, setLanHost] = useState("192.168.201.30");
+  const [lanHost, setLanHost] = useState("192.168.1.100");
   const [lanPort, setLanPort] = useState("3000");
   const [lanMsg, setLanMsg] = useState("");
-  const [lanFrom, setLanFrom] = useState("蒙帅帅");
-  const [lanToken, setLanToken] = useState("lan-chat-token-2026");
+  const [lanFrom, setLanFrom] = useState("gotyourfiles");
+  const [lanToken, setLanToken] = useState("");
   const [lanConfigOpen, setLanConfigOpen] = useState(false);
   const [lanSending, setLanSending] = useState(false);
   const [lanResp, setLanResp] = useState<string | null>(null);
   const [lanInbox, setLanInbox] = useState<LanMsg[]>([]);
   const [lanInboxBusy, setLanInboxBusy] = useState(false);
-  const [lanAutoDownloadLogs, setLanAutoDownloadLogs] = useState<Record<string, string>>({});
   const lanKnownIdsRef = useRef<Set<string>>(new Set());
-  const lanAutoDownloadedIdsRef = useRef<Set<string>>(new Set());
-  const lanProcessingRef = useRef<Set<string>>(new Set());
-  const lanClientIdRef = useRef<string>("");
-  if (typeof window !== "undefined" && !lanClientIdRef.current) {
-    let clientId = window.sessionStorage.getItem("lan-client-id");
-    if (!clientId) {
-      clientId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-      window.sessionStorage.setItem("lan-client-id", clientId);
-    }
-    lanClientIdRef.current = clientId;
-  }
   const [lanNotifyPermission, setLanNotifyPermission] = useState<"unsupported" | NotificationPermission>(() => {
     if (typeof window === "undefined" || !("Notification" in window)) return "unsupported";
     return Notification.permission;
@@ -85,104 +67,31 @@ export default function LanMessenger({ isEN, onBack }: { isEN: boolean; onBack: 
     }
   }
 
-  const processLanIncomingMessage = useCallback(async (m: LanMsg) => {
-    if (lanKnownIdsRef.current.has(m.id)) {
-      return;
-    }
-    lanKnownIdsRef.current.add(m.id);
-    setLanInbox((prev) => {
-      const next = [...prev, m].sort((a, b) => a.ts - b.ts);
-      return next.length > 100 ? next.slice(next.length - 100) : next;
-    });
-    if (typeof window !== "undefined" && "Notification" in window && lanNotifyPermission === "granted") {
-      const title = isEN ? "New LAN message" : "新的局域网消息";
-      const body = `${m.from || (isEN ? "unknown" : "未知")}: ${m.msg}`;
-      new Notification(title, { body, tag: `lan-${m.id}` });
-    }
-    if (lanAutoDownloadedIdsRef.current.has(m.id)) {
-      return;
-    }
-    const isLocalHost =
-      typeof window !== "undefined" &&
-      (window.location.hostname === "localhost" ||
-        window.location.hostname === "127.0.0.1" ||
-        window.location.hostname === "[::1]");
-    if (!isLocalHost) {
-      setLanAutoDownloadLogs((prev) => ({
-        ...prev,
-        [m.id]: isEN ? "Auto download: not host machine" : "自动下载：非本机，跳过",
-      }));
-      return;
-    }
-    if (lanProcessingRef.current.has(m.id)) {
-      return;
-    }
-    lanProcessingRef.current.add(m.id);
-    try {
-      const messageStatus = extractLanMessageStatus(m.msg);
-      if (shouldSkipLanAutoDownloadByStatus(messageStatus)) {
-        setLanAutoDownloadLogs((prev) => ({
-          ...prev,
-          [m.id]: (isEN ? "Auto download: skipped -> status " : "自动下载：已跳过 -> 状态 ") + messageStatus,
-        }));
+  const processLanIncomingMessage = useCallback(
+    (m: LanMsg) => {
+      if (lanKnownIdsRef.current.has(m.id)) {
         return;
       }
-      const task = parseLanAutoDownloadTask(m.msg);
-      if (task) {
-        try {
-          const reserveRes = await fetch("/api/lan/inbox", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "try-reserve-download", messageId: m.id, clientId: lanClientIdRef.current }),
-          });
-          const reserveData = await reserveRes.json().catch(() => ({ reserved: false }));
-          if (!reserveData.reserved) {
-            setLanAutoDownloadLogs((prev) => ({
-              ...prev,
-              [m.id]: (isEN ? "Auto download: already handled by another device" : "自动下载：已被其他设备处理"),
-            }));
-            return;
-          }
-          setLanAutoDownloadLogs((prev) => ({
-            ...prev,
-            [m.id]: isEN ? "Auto download: downloading..." : "自动下载：下载中...",
-          }));
-          await downloadLanAutoFile(task);
-          lanAutoDownloadedIdsRef.current.add(m.id);
-          setLanAutoDownloadLogs((prev) => ({
-            ...prev,
-            [m.id]: (isEN ? "Auto download: success -> " : "自动下载：成功 -> ") + task.fileName,
-          }));
-          setLanResp((isEN ? "Auto downloaded: " : "已自动下载：") + task.fileName);
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
-          setLanAutoDownloadLogs((prev) => ({
-            ...prev,
-            [m.id]: (isEN ? "Auto download: failed -> " : "自动下载：失败 -> ") + message,
-          }));
-          setLanResp((isEN ? "Auto download failed: " : "自动下载失败：") + message);
-        }
-        return;
+      lanKnownIdsRef.current.add(m.id);
+      setLanInbox((prev) => {
+        const next = [...prev, m].sort((a, b) => a.ts - b.ts);
+        return next.length > 100 ? next.slice(next.length - 100) : next;
+      });
+      if (typeof window !== "undefined" && "Notification" in window && lanNotifyPermission === "granted") {
+        const title = isEN ? "New LAN message" : "新的局域网消息";
+        const body = `${m.from || (isEN ? "unknown" : "未知")}: ${m.msg}`;
+        new Notification(title, { body, tag: `lan-${m.id}` });
       }
-      setLanAutoDownloadLogs((prev) => ({
-        ...prev,
-        [m.id]: isEN ? "Auto download: rule not matched" : "自动下载：规则未匹配",
-      }));
-    } finally {
-      lanProcessingRef.current.delete(m.id);
-    }
-  }, [isEN, lanNotifyPermission]);
+    },
+    [isEN, lanNotifyPermission],
+  );
 
   const fetchInbox = useCallback(async () => {
     setLanInboxBusy(true);
     try {
       const res = await fetch("/api/lan/inbox");
       const data = await res.json().catch(() => null);
-      const list = Array.isArray(data?.messages) ? data.messages as LanMsg[] : [];
-      const serverDownloaded = Array.isArray(data?.autoDownloadedIds) ? data.autoDownloadedIds as string[] : [];
-      for (const id of serverDownloaded) {
-        lanAutoDownloadedIdsRef.current.add(id);
-      }
+      const list = Array.isArray(data?.messages) ? (data.messages as LanMsg[]) : [];
       for (const m of list) {
         lanKnownIdsRef.current.add(m.id);
       }
@@ -231,9 +140,6 @@ export default function LanMessenger({ isEN, onBack }: { isEN: boolean; onBack: 
     try {
       await fetch("/api/lan/inbox", { method: "DELETE" });
       lanKnownIdsRef.current = new Set();
-      lanAutoDownloadedIdsRef.current = new Set();
-      lanProcessingRef.current = new Set();
-      setLanAutoDownloadLogs({});
       setLanInbox([]);
     } finally {
       setLanInboxBusy(false);
@@ -256,8 +162,6 @@ export default function LanMessenger({ isEN, onBack }: { isEN: boolean; onBack: 
         }
         if (payload?.type === "clear") {
           lanKnownIdsRef.current = new Set();
-          lanAutoDownloadedIdsRef.current = new Set();
-          setLanAutoDownloadLogs({});
           setLanInbox([]);
         }
       } catch {}
@@ -318,7 +222,7 @@ export default function LanMessenger({ isEN, onBack }: { isEN: boolean; onBack: 
               <input
                 value={lanToken}
                 onChange={(e) => setLanToken(e.target.value)}
-                placeholder={isEN ? "Auth token" : "鉴权 token"}
+                placeholder={isEN ? "Auth token (optional)" : "鉴权 token（可选）"}
                 className="w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </div>
@@ -391,9 +295,6 @@ export default function LanMessenger({ isEN, onBack }: { isEN: boolean; onBack: 
                       </span>
                     </div>
                     <div className="mt-2 break-all rounded-md bg-background px-2 py-1.5 text-sm leading-relaxed">{m.msg}</div>
-                    <div className="mt-1 break-all text-[11px] text-muted-foreground">
-                      {lanAutoDownloadLogs[m.id] ?? (isEN ? "Auto download: pending check" : "自动下载：待检测")}
-                    </div>
                   </li>
                 ))}
             </ul>

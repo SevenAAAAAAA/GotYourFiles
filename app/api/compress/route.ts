@@ -13,111 +13,8 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-type FlowNode = {
-  id: string;
-  type: "animation" | "wait_event" | "action" | "ui" | "dismiss";
-  slot?: "display" | "interactive";
-  animation?: string;
-  event?: string;
-  hitAreas?: Array<{ event: string; frame: { x: number; y: number; w: number; h: number } }>;
-  on?: Record<string, string>;
-};
-
-type FlowConfigPayload = {
-  version: number;
-  entry: string;
-  animations: Record<string, string>;
-  nodes: FlowNode[];
-  transitions: unknown[];
-  designWidth?: number;
-  designHeight?: number;
-  closeButton?: { frame: { x: number; y: number; w: number; h: number } };
-};
-
-function isFiniteNumber(v: unknown) {
-  return typeof v === "number" && Number.isFinite(v);
-}
-
 /** 上传文件总大小上限（JSZip 在内存中打包，需防止内存被打爆）。 */
 const MAX_UPLOAD_BYTES = 512 * 1024 * 1024;
-
-function validateFlowConfig(config: unknown, uploadedFilenames: string[]): string[] {
-  const errors: string[] = [];
-  if (!config || typeof config !== "object") {
-    return ["flowConfig must be a JSON object"];
-  }
-  const flow = config as Partial<FlowConfigPayload>;
-  if (!isFiniteNumber(flow.version)) errors.push("flowConfig.version must be a number");
-  if (!flow.entry || typeof flow.entry !== "string") errors.push("flowConfig.entry must be a string");
-  if (!flow.animations || typeof flow.animations !== "object" || Array.isArray(flow.animations)) {
-    errors.push("flowConfig.animations must be an object");
-  }
-  if (!Array.isArray(flow.nodes)) errors.push("flowConfig.nodes must be an array");
-  if (!Array.isArray(flow.transitions)) errors.push("flowConfig.transitions must be an array");
-
-  if (flow.nodes && Array.isArray(flow.nodes) && flow.entry && typeof flow.entry === "string") {
-    const nodeIds = new Set(flow.nodes.map((node) => node?.id));
-    if (!nodeIds.has(flow.entry)) {
-      errors.push(`flowConfig.entry "${flow.entry}" does not exist in nodes`);
-    }
-  }
-
-  if (flow.animations && typeof flow.animations === "object" && !Array.isArray(flow.animations)) {
-    for (const [key, filename] of Object.entries(flow.animations)) {
-      if (!filename || typeof filename !== 'string') {
-        errors.push(`flowConfig.animations.${key} must be a non-empty string`);
-        continue;
-      }
-      if (!uploadedFilenames.includes(filename)) {
-        errors.push(`flowConfig.animations.${key} references missing file "${filename}"`);
-      }
-    }
-  }
-
-  if (Array.isArray(flow.nodes)) {
-    const animationKeys = new Set(Object.keys((flow.animations ?? {}) as Record<string, string>));
-    for (const node of flow.nodes) {
-      if (!node || typeof node !== 'object') {
-          errors.push("flowConfig.nodes item must be an object");
-        continue;
-      }
-      if (!node.id || typeof node.id !== "string") errors.push("flowConfig.nodes[].id must be a string");
-      if (!node.type || !["animation", "wait_event", "action", "ui", "dismiss"].includes(node.type)) {
-        errors.push(`flowConfig node "${node.id ?? 'unknown'}" has invalid type`);
-      }
-      if (node.type === 'animation') {
-        if (!node.animation || typeof node.animation !== 'string') {
-          errors.push(`animation node "${node.id}" requires animation key`);
-        } else if (!animationKeys.has(node.animation)) {
-          errors.push(`animation node "${node.id}" references unknown animation key "${node.animation}"`);
-        }
-      }
-      if (node.hitAreas) {
-        if (!Array.isArray(node.hitAreas)) {
-          errors.push(`node "${node.id}" hitAreas must be an array`);
-        } else {
-          const events = new Set<string>();
-          for (const area of node.hitAreas) {
-            if (!area?.event || typeof area.event !== 'string') {
-              errors.push(`node "${node.id}" hitAreas.event must be a string`);
-            } else if (events.has(area.event)) {
-              errors.push(`node "${node.id}" hitAreas has duplicate event "${area.event}"`);
-            } else {
-              events.add(area.event);
-            }
-            const frame = area?.frame;
-            if (!frame || !isFiniteNumber(frame.x) || !isFiniteNumber(frame.y) || !isFiniteNumber(frame.w) || !isFiniteNumber(frame.h)) {
-              errors.push(`node "${node.id}" hitAreas.frame must contain numeric x/y/w/h`);
-            } else if (frame.w <= 0 || frame.h <= 0) {
-              errors.push(`node "${node.id}" hitAreas.frame requires w/h > 0`);
-            }
-          }
-        }
-      }
-    }
-  }
-  return errors;
-}
 
 export async function POST(request: NextRequest) {
   if (!isLanRequest(request.headers)) {
@@ -128,8 +25,6 @@ export async function POST(request: NextRequest) {
     const formData = await request.formData();
     const files = formData.getAll("files") as File[];
     const customFilename = formData.get("filename") as string | null;
-    const addFlowConfig = formData.get("addFlowConfig") === "true";
-    const flowConfigContent = formData.get("flowConfigContent") as string | null;
     
     if (!files || files.length === 0) {
       return NextResponse.json(
@@ -154,33 +49,6 @@ export async function POST(request: NextRequest) {
       zip.file(file.name, arrayBuffer);
     }
 
-    // 添加flowConfig.json文件（如果请求）
-    if (addFlowConfig) {
-      if (!flowConfigContent || !flowConfigContent.trim()) {
-        return NextResponse.json(
-          { error: 'flowConfig content is required' },
-          { status: 400 }
-        );
-      }
-      let parsedFlowConfig: unknown;
-      try {
-        parsedFlowConfig = JSON.parse(flowConfigContent);
-      } catch {
-        return NextResponse.json(
-          { error: 'flowConfig content must be valid JSON' },
-          { status: 400 }
-        );
-      }
-      const fileNames = files.map((file) => file.name);
-      const validationErrors = validateFlowConfig(parsedFlowConfig, fileNames);
-      if (validationErrors.length > 0) {
-        return NextResponse.json(
-          { error: `Invalid flowConfig: ${validationErrors.join('; ')}` },
-          { status: 400 }
-        );
-      }
-      zip.file("flowConfig.json", JSON.stringify(parsedFlowConfig, null, 2));
-    }
 
     // 生成ZIP文件
     const zipData = await zip.generateAsync({

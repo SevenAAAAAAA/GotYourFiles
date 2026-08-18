@@ -2,35 +2,24 @@
 
 import { useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { MoreHorizontal, X, ChevronRight, Globe, Send, Code, Link2, FileArchive, Image as ImageIcon, SlidersHorizontal } from "lucide-react";
+import { MoreHorizontal, X, ChevronRight, Send, Code, Image as ImageIcon, SlidersHorizontal } from "lucide-react";
 import { createPortal } from "react-dom";
-import DomainGenerator from "./features/DomainGenerator";
 import Base64Tool from "./features/Base64Tool";
-import RepoUrlBuilder from "./features/RepoUrlBuilder";
 import EscapeDecoder from "./features/EscapeDecoder";
 import LanMessenger from "./features/LanMessenger";
 import ImageCrawler from "./features/ImageCrawler";
 import ImageConverter from "./features/ImageConverter";
-import CompressWizard from "./features/CompressWizard";
 
 export default function MoreFeatures({ isLocal }: { isLocal: boolean }) {
   const pathname = usePathname() || "/";
   const isEN = pathname.startsWith("/en");
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [activeFeature, setActiveFeature] = useState<null | "domain" | "lan" | "base64" | "repo" | "escape" | "imageCrawler" | "imageConvert" | "compress" | "siteSettings">(null);
+  const [activeFeature, setActiveFeature] = useState<null | "lan" | "base64" | "escape" | "imageCrawler" | "imageConvert" | "siteSettings">(null);
 
   const features = useMemo(
     () =>
       [
-        {
-          id: "domain" as const,
-          title: isEN ? "Generate Domain" : "生成域名",
-          desc: isEN
-            ? "Enter a subdomain; rotates through preset bases."
-            : "输入三级域名；按预设二级域名顺序循环输出。",
-          icon: <Globe className="h-5 w-5" />,
-        },
         {
           id: "lan" as const,
           title: isEN ? "LAN Message" : "局域网消息",
@@ -42,12 +31,6 @@ export default function MoreFeatures({ isLocal }: { isLocal: boolean }) {
           title: isEN ? "Base64" : "Base64解析",
           desc: isEN ? "Encode/decode with charset." : "按字符集进行编码/解码。",
           icon: <Code className="h-5 w-5" />,
-        },
-        {
-          id: "repo" as const,
-          title: isEN ? "GitHub URL" : "GitHub地址补齐",
-          desc: isEN ? "Generate webappbox repo URL." : "输入仓库名自动补齐 GitHub 地址。",
-          icon: <Link2 className="h-5 w-5" />,
         },
         {
           id: "escape" as const,
@@ -66,12 +49,6 @@ export default function MoreFeatures({ isLocal }: { isLocal: boolean }) {
           title: isEN ? "Image Crawl ZIP" : "图片抓取打包",
           desc: isEN ? "Collect page images or URL lists into one ZIP." : "抓取网页图片或链接列表，自动打包 ZIP。",
           icon: <ImageIcon className="h-5 w-5" />,
-        },
-        {
-          id: "compress" as const,
-          title: isEN ? "Dynamic Popup File Compress" : "动态弹窗文件压缩",
-          desc: isEN ? "Drag files to create downloadable zip." : "拖拽文件生成可下载的压缩包。",
-          icon: <FileArchive className="h-5 w-5" />,
         },
         ...(isLocal
           ? [
@@ -154,14 +131,11 @@ export default function MoreFeatures({ isLocal }: { isLocal: boolean }) {
                     ))}
                   </div>
                 ) : null}
-                {activeFeature === "domain" ? <DomainGenerator isEN={isEN} onBack={handleBack} /> : null}
                 {activeFeature === "base64" ? <Base64Tool isEN={isEN} onBack={handleBack} /> : null}
-                {activeFeature === "repo" ? <RepoUrlBuilder isEN={isEN} onBack={handleBack} /> : null}
                 {activeFeature === "escape" ? <EscapeDecoder isEN={isEN} onBack={handleBack} /> : null}
                 {activeFeature === "lan" ? <LanMessenger isEN={isEN} onBack={handleBack} /> : null}
                 {activeFeature === "imageCrawler" ? <ImageCrawler isEN={isEN} onBack={handleBack} /> : null}
                 {activeFeature === "imageConvert" ? <ImageConverter isEN={isEN} onBack={handleBack} /> : null}
-                {activeFeature === "compress" ? <CompressWizard isEN={isEN} onBack={handleBack} /> : null}
               </div>
             </div>,
             document.body
