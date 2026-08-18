@@ -6,6 +6,8 @@ import {
   getImageCrawlProgress,
   setImageCrawlProgress,
 } from "@/lib/imageCrawlProgress";
+import { assertSafeOutboundUrl } from "@/lib/outboundGuard";
+import { isLanRequest } from "@/lib/serverAuth";
 import {
   cleanupExpiredCache,
   createCachedZip,
@@ -42,6 +44,8 @@ type CandidateImage = {
 const SUPPORTED_FORMATS: ImageFormat[] = ["jpg", "jpeg", "png", "webp", "gif", "bmp", "svg", "avif"];
 const MAX_LIMIT = 100;
 const DEFAULT_LIMIT = 20;
+/** 单次抓取下载图片的总字节上限（内存中打包 ZIP，防止内存被打爆）。 */
+const MAX_CRAWLED_BYTES = 1024 * 1024 * 1024;
 const ASPECT_RATIO_TOLERANCE = 0.03;
 const PAGE_FETCH_TIMEOUT_MS = 12000;
 const IMAGE_FETCH_TIMEOUT_MS = 8000;
@@ -398,6 +402,10 @@ async function collectCandidates(payload: CrawlRequestPayload, signal: AbortSign
         message: "正在抓取页面 HTML...",
       });
     }
+    const blockedPage = await assertSafeOutboundUrl(parsedPageUrl.toString());
+    if (blockedPage) {
+      throw new Error(`页面地址不可访问（${blockedPage}）`);
+    }
     let response: Response;
     try {
       response = await fetch(parsedPageUrl.toString(), {
@@ -475,13 +483,21 @@ async function downloadImages(
     reason?: string;
   }> = [];
   const usedNames = new Set<string>();
+  const safeHostCache = new Map<string, boolean>();
   let savedCount = 0;
   let checkedCount = 0;
+  let totalCrawledBytes = 0;
 
-  for (const candidate of candidates) {
+  const CONCURRENCY = 4;
+  let cursor = 0;
+  let stopFlag = false;
+
+  const processCandidate = async (candidate: CandidateImage) => {
+    if (stopFlag) return;
     throwIfAborted(signal);
     if (savedCount >= limit) {
-      break;
+      stopFlag = true;
+      return;
     }
     checkedCount += 1;
     if (progressId) {
@@ -495,6 +511,22 @@ async function downloadImages(
       });
     }
     try {
+      const candidateUrl = new URL(candidate.url);
+      let hostSafe = safeHostCache.get(candidateUrl.hostname);
+      if (hostSafe === undefined) {
+        const blocked = await assertSafeOutboundUrl(candidate.url);
+        hostSafe = blocked === null;
+        safeHostCache.set(candidateUrl.hostname, hostSafe);
+      }
+      if (!hostSafe) {
+        manifest.push({
+          originalUrl: candidate.url,
+          source: candidate.source,
+          status: "skipped",
+          reason: "目标地址不可访问（内网/私网地址）",
+        });
+        return;
+      }
       const response = await fetch(candidate.url, {
         signal: buildFetchSignal(signal, IMAGE_FETCH_TIMEOUT_MS),
         headers: {
@@ -512,7 +544,7 @@ async function downloadImages(
           status: "skipped",
           reason: `HTTP ${response.status}`,
         });
-        continue;
+        return;
       }
 
       const contentType = response.headers.get("content-type");
@@ -526,7 +558,7 @@ async function downloadImages(
           status: "skipped",
           reason: format ? `格式 ${format} 未勾选` : "无法识别图片格式",
         });
-        continue;
+        return;
       }
 
       const arrayBuffer = await response.arrayBuffer();
@@ -538,9 +570,19 @@ async function downloadImages(
           status: "skipped",
           reason: "文件为空",
         });
-        continue;
+        return;
       }
       const buffer = Buffer.from(arrayBuffer);
+      totalCrawledBytes += buffer.byteLength;
+      if (totalCrawledBytes > MAX_CRAWLED_BYTES) {
+        manifest.push({
+          originalUrl: candidate.url,
+          source: candidate.source,
+          status: "skipped",
+          reason: "下载总量达到上限，已停止继续抓取",
+        });
+        stopFlag = true; return;
+      }
       const dimensions = extractDimensions(format, buffer);
       const dimensionCheck = matchesDimensionFilters(dimensions, aspectRatios, exactSizes);
       if (!dimensionCheck.ok) {
@@ -553,7 +595,7 @@ async function downloadImages(
           status: "skipped",
           reason: dimensionCheck.reason ?? "尺寸筛选未通过",
         });
-        continue;
+        return;
       }
 
       const savedAs = createImageFilename(response.url || candidate.url, format, usedNames, savedCount + 1);
@@ -579,6 +621,9 @@ async function downloadImages(
         });
       }
     } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        throw error;
+      }
       manifest.push({
         originalUrl: candidate.url,
         source: candidate.source,
@@ -596,7 +641,19 @@ async function downloadImages(
         });
       }
     }
-  }
+  };
+
+  const workers = Array.from(
+    { length: Math.min(CONCURRENCY, candidates.length) },
+    async () => {
+      while (!stopFlag) {
+        const idx = cursor++;
+        if (idx >= candidates.length) break;
+        await processCandidate(candidates[idx]);
+      }
+    },
+  );
+  await Promise.all(workers);
 
   zip.file(
     "crawl-report.json",
@@ -640,6 +697,9 @@ async function downloadImages(
 }
 
 export async function POST(request: NextRequest) {
+  if (!isLanRequest(request.headers)) {
+    return NextResponse.json({ error: "仅允许局域网内访问" }, { status: 403 });
+  }
   let progressId = "";
   try {
     await cleanupExpiredCache();
@@ -729,6 +789,9 @@ export async function POST(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
+  if (!isLanRequest(request.headers)) {
+    return NextResponse.json({ error: "仅允许局域网内访问" }, { status: 403 });
+  }
   try {
     await cleanupExpiredCache();
     const { searchParams } = new URL(request.url);
@@ -791,10 +854,5 @@ export async function DELETE(request: NextRequest) {
 export async function OPTIONS() {
   return new NextResponse(null, {
     status: 200,
-    headers: {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type",
-    },
   });
 }

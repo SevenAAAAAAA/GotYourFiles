@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import JSZip from "jszip";
+import { isLanRequest } from "@/lib/serverAuth";
 import {
   cleanupExpiredCache,
   createCachedZip,
@@ -36,6 +37,9 @@ type FlowConfigPayload = {
 function isFiniteNumber(v: unknown) {
   return typeof v === "number" && Number.isFinite(v);
 }
+
+/** 上传文件总大小上限（JSZip 在内存中打包，需防止内存被打爆）。 */
+const MAX_UPLOAD_BYTES = 512 * 1024 * 1024;
 
 function validateFlowConfig(config: unknown, uploadedFilenames: string[]): string[] {
   const errors: string[] = [];
@@ -116,6 +120,9 @@ function validateFlowConfig(config: unknown, uploadedFilenames: string[]): strin
 }
 
 export async function POST(request: NextRequest) {
+  if (!isLanRequest(request.headers)) {
+    return NextResponse.json({ error: "仅允许局域网内访问" }, { status: 403 });
+  }
   try {
     await cleanupExpiredCache();
     const formData = await request.formData();
@@ -129,6 +136,14 @@ export async function POST(request: NextRequest) {
           { error: "No files provided" },
         { status: 400 }
         );
+    }
+
+    const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
+    if (totalBytes > MAX_UPLOAD_BYTES) {
+      return NextResponse.json(
+        { error: `Upload total size exceeds the limit (${Math.round(MAX_UPLOAD_BYTES / 1024 / 1024)}MB)` },
+        { status: 413 },
+      );
     }
 
     const zip = new JSZip();
@@ -203,6 +218,9 @@ export async function POST(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
+  if (!isLanRequest(request.headers)) {
+    return NextResponse.json({ error: "仅允许局域网内访问" }, { status: 403 });
+  }
   try {
     await cleanupExpiredCache();
     const { searchParams } = new URL(request.url);
@@ -264,10 +282,5 @@ export async function DELETE(request: NextRequest) {
 export async function OPTIONS() {
   return new NextResponse(null, {
     status: 200,
-    headers: {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type",
-    },
   });
 }
