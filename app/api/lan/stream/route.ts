@@ -1,10 +1,15 @@
 export const runtime = "nodejs";
 
+import { isLanRequest } from "@/lib/serverAuth";
+
 function encodeSsePayload(payload: unknown) {
   return `data: ${JSON.stringify(payload)}\n\n`;
 }
 
 export async function GET(request: Request) {
+  if (!isLanRequest(request.headers)) {
+    return new Response("Forbidden", { status: 403 });
+  }
   const encoder = new TextEncoder();
   const { subscribeLanEvents } = await import("../../../../lib/lanStore");
   const stream = new ReadableStream<Uint8Array>({

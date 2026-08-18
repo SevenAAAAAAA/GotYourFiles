@@ -1,10 +1,15 @@
 export const runtime = "nodejs";
 
+import { isLanRequest } from "@/lib/serverAuth";
+
 function now() {
   return new Date().toISOString();
 }
 
 export async function GET(req: Request) {
+  if (!isLanRequest(req.headers)) {
+    return Response.json({ ok: false, error: "not_in_lan" }, { status: 403 });
+  }
   const { searchParams } = new URL(req.url);
   const msg = searchParams.get("msg") ?? "";
   const from = searchParams.get("from") ?? "";
@@ -15,6 +20,9 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  if (!isLanRequest(req.headers)) {
+    return Response.json({ ok: false, error: "not_in_lan" }, { status: 403 });
+  }
   let body: unknown = {};
   try {
     body = await req.json();

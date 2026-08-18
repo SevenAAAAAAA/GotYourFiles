@@ -1,12 +1,28 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { headers } from "next/headers";
 import ProjectsConfigEditor from "@/components/ProjectsConfigEditor";
+import LocalhostOnlyNotice from "@/components/LocalhostOnlyNotice";
+import { isLocalRequest } from "@/lib/serverAuth";
 
 export const metadata: Metadata = {
   title: "Project Settings",
 };
 
-export default function ProjectsSettingsPageEN() {
+export default async function ProjectsSettingsPageEN() {
+  const isLocal = isLocalRequest(await headers());
+
+  if (!isLocal) {
+    return (
+      <LocalhostOnlyNotice
+        title="Localhost Only"
+        message="Project settings are only available on the machine running the server. Please open http://localhost:3000/en/projects/settings instead."
+        backHref="/en/projects"
+        backLabel="Back to Projects"
+      />
+    );
+  }
+
   return (
     <section className="mx-auto max-w-6xl px-4 py-16">
       <div className="flex items-center justify-between gap-3">
@@ -27,6 +43,7 @@ export default function ProjectsSettingsPageEN() {
         texts={{
           loadingLabel: "Loading configuration...",
           errorLabel: "Load failed",
+          localhostOnlyErrorLabel: "This page is only available on the local machine (localhost).",
           saveLabel: "Save Configuration",
           savingLabel: "Saving...",
           savedLabel: "Saved",

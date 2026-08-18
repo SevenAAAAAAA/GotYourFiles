@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { headers } from "next/headers";
 import DownloadLogsViewer from "@/components/DownloadLogsViewer";
+import LocalhostOnlyNotice from "@/components/LocalhostOnlyNotice";
 import { getProjectsEn } from "@/lib/serverData";
+import { isLocalRequest } from "@/lib/serverAuth";
 
 type SearchParams = {
   projectId?: string | string[];
@@ -18,6 +21,18 @@ export default async function DownloadLogsPageEN({
 }) {
   const { projectId } = await searchParams;
   const initialProjectId = Array.isArray(projectId) ? projectId[0] ?? "" : projectId ?? "";
+  const isLocal = isLocalRequest(await headers());
+
+  if (!isLocal) {
+    return (
+      <LocalhostOnlyNotice
+        title="Localhost Only"
+        message="Download logs are only available on the machine running the server."
+        backHref="/en/projects"
+        backLabel="Back to Projects"
+      />
+    );
+  }
 
   return (
     <section className="mx-auto max-w-6xl px-4 py-16">

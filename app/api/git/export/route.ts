@@ -1,10 +1,12 @@
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
-import { appendFile } from "node:fs/promises";
+
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { Readable } from "node:stream";
 import { getProjectsEn, getProjectsZh } from "@/lib/serverData";
+import { isLocalRequest } from "@/lib/serverAuth";
+import { appendLogLine } from "@/lib/logFile";
 import { tmpdir } from "node:os";
 
 const EXPORT_TIMEOUT_MS = Number(process.env.GIT_EXPORT_TIMEOUT_MS ?? "60000");
@@ -88,11 +90,17 @@ async function writeExportLog(params: {
     status: params.status,
   })}\n`;
   try {
-    await appendFile(EXPORT_LOG_FILE, logLine, "utf8");
+    await appendLogLine(EXPORT_LOG_FILE, logLine);
   } catch {}
 }
 
 export async function GET(request: Request) {
+  if (!isLocalRequest(request.headers)) {
+    return new Response(
+      JSON.stringify({ error: "此接口仅允许在运行服务器的本机（localhost）访问。", code: "LOCALHOST_ONLY" }),
+      { status: 403, headers: { "content-type": "application/json" } },
+    );
+  }
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id");
   const rawCommits = searchParams.get("commits") ?? "";

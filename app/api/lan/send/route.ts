@@ -1,5 +1,8 @@
 export const runtime = "nodejs";
 
+import { assertLanTarget, isLanIp } from "@/lib/outboundGuard";
+import { extractClientIp } from "@/lib/serverAuth";
+
 type SendBody = {
   host: string;
   port: number;
@@ -31,6 +34,14 @@ function toUrl(host: string, port: number) {
 }
 
 export async function POST(req: Request) {
+  // 来源必须是局域网/本机：防止公网把服务器当 SSRF 代理去发 LAN 消息
+  const sourceIp = extractClientIp(req.headers);
+  if (!sourceIp || !isLanIp(sourceIp)) {
+    return new Response(
+      JSON.stringify({ ok: false, error: "source_not_in_lan" }),
+      { status: 403, headers: { "content-type": "application/json" } },
+    );
+  }
   let body: Partial<SendBody> = {};
   try {
     body = await req.json();
@@ -56,6 +67,14 @@ export async function POST(req: Request) {
   if (/^\d+\.\d+\.\d+\.\d+$/.test(normalizedHost) && !isValidIpv4(normalizedHost)) {
     return new Response(
       JSON.stringify({ ok: false, error: "invalid_host_format", host: normalizedHost }),
+      { status: 400, headers: { "content-type": "application/json" } },
+    );
+  }
+  // 目标必须是局域网地址（回环或 RFC1918 私网），禁止把服务器当跳板打公网/其他网段
+  const targetError = await assertLanTarget(normalizedHost);
+  if (targetError) {
+    return new Response(
+      JSON.stringify({ ok: false, error: "invalid_host_format", host: normalizedHost, reason: targetError }),
       { status: 400, headers: { "content-type": "application/json" } },
     );
   }

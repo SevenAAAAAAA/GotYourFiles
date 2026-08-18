@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { isLocalRequest } from "@/lib/serverAuth";
 
 type DownloadLogEvent = {
   timestamp: string;
@@ -68,6 +69,12 @@ function toDateKey(timestampMs: number) {
 }
 
 export async function GET(request: Request) {
+  if (!isLocalRequest(request.headers)) {
+    return Response.json(
+      { error: "此接口仅允许在运行服务器的本机（localhost）访问。", code: "LOCALHOST_ONLY" },
+      { status: 403 },
+    );
+  }
   const { searchParams } = new URL(request.url);
   const ipFilter = searchParams.get("ip")?.trim() ?? "";
   const projectIdFilter = searchParams.get("projectId")?.trim() ?? "";

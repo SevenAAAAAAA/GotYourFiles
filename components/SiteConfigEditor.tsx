@@ -87,7 +87,7 @@ export default function SiteConfigEditor({ texts }: SiteConfigEditorProps) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [texts]);
 
   useEffect(() => {
     fetchConfig();
@@ -116,7 +116,7 @@ export default function SiteConfigEditor({ texts }: SiteConfigEditorProps) {
     } finally {
       setSaving(false);
     }
-  }, [config, saving]);
+  }, [config, saving, texts]);
 
   const updateZh = (patch: Partial<SiteLocale>) => {
     if (!config) return;
@@ -138,7 +138,11 @@ export default function SiteConfigEditor({ texts }: SiteConfigEditorProps) {
   }
 
   if (error && !config) {
-    return <p className="px-4 py-8 text-center text-sm text-destructive">{texts.errorLabel}: {error}</p>;
+    return (
+      <div className="mt-6 rounded-lg border bg-card">
+        <p className="px-4 py-8 text-center text-sm text-destructive">{texts.errorLabel}: {error}</p>
+      </div>
+    );
   }
 
   if (!config) return null;

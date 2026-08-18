@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { getProjectsZh } from "@/lib/serverData";
+import { isLocalRequest } from "@/lib/serverAuth";
 
 export const metadata: Metadata = {
   title: "项目",
@@ -15,18 +17,23 @@ export const metadata: Metadata = {
 
 const projects = getProjectsZh();
 
-export default function ProjectsPage() {
+export default async function ProjectsPage() {
+  const isLocal = isLocalRequest(await headers());
   return (
     <section className="mx-auto max-w-6xl px-4 py-16">
       <div className="mb-6 flex items-center justify-between gap-3">
         <h1 className="text-3xl md:text-4xl font-semibold tracking-tight">项目</h1>
         <div className="flex items-center gap-4 text-sm">
-          <Link href="/projects/settings" className="text-primary hover:underline">
-            项目配置
-          </Link>
-          <Link href="/projects/logs" className="text-primary hover:underline">
-            下载日志
-          </Link>
+          {isLocal ? (
+            <Link href="/projects/settings" className="text-primary hover:underline">
+              项目配置
+            </Link>
+          ) : null}
+          {isLocal ? (
+            <Link href="/projects/logs" className="text-primary hover:underline">
+              下载日志
+            </Link>
+          ) : null}
           <Link href="/" className="text-primary hover:underline">
             返回首页
           </Link>

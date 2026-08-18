@@ -1,12 +1,28 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { headers } from "next/headers";
 import SiteConfigEditor from "@/components/SiteConfigEditor";
+import LocalhostOnlyNotice from "@/components/LocalhostOnlyNotice";
+import { isLocalRequest } from "@/lib/serverAuth";
 
 export const metadata: Metadata = {
   title: "Site Settings",
 };
 
-export default function SiteSettingsPageEN() {
+export default async function SiteSettingsPageEN() {
+  const isLocal = isLocalRequest(await headers());
+
+  if (!isLocal) {
+    return (
+      <LocalhostOnlyNotice
+        title="Localhost Only"
+        message="Site settings are only available on the machine running the server. Please open http://localhost:3000/en/settings/site instead."
+        backHref="/en"
+        backLabel="Back Home"
+      />
+    );
+  }
+
   return (
     <section className="mx-auto max-w-6xl px-4 py-16">
       <div className="flex items-center justify-between gap-3">
@@ -23,7 +39,7 @@ export default function SiteSettingsPageEN() {
         texts={{
           loadingLabel: "Loading configuration...",
           errorLabel: "Load failed",
-          localhostOnlyErrorLabel: "This page is only available through localhost. Please open http://localhost:3000/settings/site instead.",
+          localhostOnlyErrorLabel: "This page is only available on the local machine (localhost).",
           saveLabel: "Save Configuration",
           savingLabel: "Saving...",
           savedLabel: "Saved",

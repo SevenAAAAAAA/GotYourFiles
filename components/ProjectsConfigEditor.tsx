@@ -20,6 +20,7 @@ type ProjectDataConfig = {
 type Texts = {
   loadingLabel: string;
   errorLabel: string;
+  localhostOnlyErrorLabel: string;
   saveLabel: string;
   savingLabel: string;
   savedLabel: string;
@@ -66,8 +67,12 @@ export default function ProjectsConfigEditor({ texts }: ProjectsConfigEditorProp
     try {
       const res = await fetch("/api/projects/config");
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        setError(data.error || `HTTP ${res.status}`);
+        if (res.status === 403) {
+          setError(texts.localhostOnlyErrorLabel);
+        } else {
+          const data = await res.json().catch(() => ({}));
+          setError(data.error || `HTTP ${res.status}`);
+        }
         return;
       }
       setConfig((await res.json()) as ProjectDataConfig);
@@ -76,7 +81,7 @@ export default function ProjectsConfigEditor({ texts }: ProjectsConfigEditorProp
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [texts.localhostOnlyErrorLabel]);
 
   useEffect(() => {
     fetchConfig();
@@ -94,8 +99,12 @@ export default function ProjectsConfigEditor({ texts }: ProjectsConfigEditorProp
         body: JSON.stringify(config),
       });
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        setError(data.error || `HTTP ${res.status}`);
+        if (res.status === 403) {
+          setError(texts.localhostOnlyErrorLabel);
+        } else {
+          const data = await res.json().catch(() => ({}));
+          setError(data.error || `HTTP ${res.status}`);
+        }
         return;
       }
       setSaved(true);
@@ -105,7 +114,7 @@ export default function ProjectsConfigEditor({ texts }: ProjectsConfigEditorProp
     } finally {
       setSaving(false);
     }
-  }, [config, saving]);
+  }, [config, saving, texts.localhostOnlyErrorLabel]);
 
   const updateProjectZh = useCallback(
     (index: number, patch: Partial<ProjectEntry>) => {
@@ -161,7 +170,11 @@ export default function ProjectsConfigEditor({ texts }: ProjectsConfigEditorProp
   }
 
   if (error && !config) {
-    return <p className="px-4 py-8 text-center text-sm text-destructive">{texts.errorLabel}: {error}</p>;
+    return (
+      <div className="mt-6 rounded-lg border bg-card">
+        <p className="px-4 py-8 text-center text-sm text-destructive">{texts.errorLabel}: {error}</p>
+      </div>
+    );
   }
 
   if (!config) return null;

@@ -1,6 +1,11 @@
 export const runtime = "nodejs";
 
-export async function GET() {
+import { isLanRequest } from "@/lib/serverAuth";
+
+export async function GET(request: Request) {
+  if (!isLanRequest(request.headers)) {
+    return Response.json({ ok: false, error: "not_in_lan" }, { status: 403 });
+  }
   const { listMessages, getAutoDownloadedIds } = await import("../../../../lib/lanStore");
   const messages = listMessages();
   const autoDownloadedIds = getAutoDownloadedIds();
@@ -8,6 +13,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  if (!isLanRequest(request.headers)) {
+    return Response.json({ ok: false, error: "not_in_lan" }, { status: 403 });
+  }
   const { tryReserveAutoDownload } = await import("../../../../lib/lanStore");
   try {
     const body = (await request.json().catch(() => null)) as { action?: string; messageId?: string; clientId?: string } | null;
@@ -21,7 +29,10 @@ export async function POST(request: Request) {
   }
 }
 
-export async function DELETE() {
+export async function DELETE(request: Request) {
+  if (!isLanRequest(request.headers)) {
+    return Response.json({ ok: false, error: "not_in_lan" }, { status: 403 });
+  }
   const { clearMessages } = await import("../../../../lib/lanStore");
   clearMessages();
   return Response.json({ ok: true });

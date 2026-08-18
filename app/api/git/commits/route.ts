@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { getProjectsEn, getProjectsZh } from "@/lib/serverData";
+import { isLocalRequest } from "@/lib/serverAuth";
 
 function getProjectById(id: string) {
   return getProjectsZh().find((p) => p.id === id) ?? getProjectsEn().find((p) => p.id === id);
@@ -126,6 +127,12 @@ async function getRemoteInfo(cwd: string): Promise<Array<{ remote: string; branc
 }
 
 export async function GET(request: Request) {
+  if (!isLocalRequest(request.headers)) {
+    return Response.json(
+      { error: "此接口仅允许在运行服务器的本机（localhost）访问。", code: "LOCALHOST_ONLY" },
+      { status: 403 },
+    );
+  }
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id");
   const base = searchParams.get("base")?.trim();
@@ -165,7 +172,6 @@ export async function GET(request: Request) {
     date: string;
     timestamp: number;
     filesChanged: number;
-    fileList: string;
     index: number;
   }> = [];
 
@@ -182,23 +188,33 @@ export async function GET(request: Request) {
       range = `HEAD`;
     }
 
+    // 单次 git log 拿全部数据（含 --shortstat 的变更文件数），避免每个提交再 spawn 子进程
     const output = await execGit(
-      ["log", range, "--format=%H%x1f%h%x1f%s%x1f%an%x1f%ad%x1f%at", "--date=iso", "--no-merges"],
+      [
+        "log",
+        range,
+        "--format=%H%x1f%h%x1f%s%x1f%an%x1f%ad%x1f%at",
+        "--date=iso",
+        "--no-merges",
+        "--shortstat",
+        "--max-count=100",
+      ],
       cwd,
     );
 
-    const lines = output.split("\n").filter(Boolean);
+    const lines = output.split("\n");
     let index = 0;
 
-    for (const line of lines) {
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (!line.includes("\x1f")) continue; // shortstat 行不含分隔符
       const [hash, shortHash, subject, author, date, timestampStr] = line.split("\x1f");
       if (!hash || !shortHash) continue;
 
       const timestamp = parseInt(timestampStr ?? "0", 10);
-      const shortStat = await execGit(["show", "--format=", "--shortstat", hash], cwd).catch(() => "");
-      const fileList = await execGit(["show", "--format=", "--name-only", hash], cwd).catch(() => "");
-      const match = shortStat.match(/(\d+)\s+files?\s+changed/);
-      const filesChanged = match ? parseInt(match[1], 10) : fileList.split("\n").filter(Boolean).length;
+      const statLine = (lines[i + 1] ?? "").trim();
+      const match = statLine.match(/(\d+)\s+files?\s+changed/);
+      const filesChanged = match ? parseInt(match[1], 10) : 0;
 
       commits.push({
         hash,
@@ -208,7 +224,6 @@ export async function GET(request: Request) {
         date,
         timestamp,
         filesChanged,
-        fileList,
         index: index++,
       });
     }

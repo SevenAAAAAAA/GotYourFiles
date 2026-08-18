@@ -1,4 +1,5 @@
 import os from "node:os";
+import { isLanRequest } from "@/lib/serverAuth";
 
 export const runtime = "nodejs";
 
@@ -33,6 +34,9 @@ function detectLanIPv4() {
 }
 
 export async function GET(req: Request) {
+  if (!isLanRequest(req.headers)) {
+    return Response.json({ ok: false, error: "not_in_lan" }, { status: 403 });
+  }
   const reqUrl = new URL(req.url);
   const forwardedProto = req.headers.get("x-forwarded-proto");
   const protocol = (forwardedProto ? forwardedProto.split(",")[0]?.trim() : reqUrl.protocol.replace(":", "")) || "http";

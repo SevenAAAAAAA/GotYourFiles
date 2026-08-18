@@ -6,8 +6,9 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
+      // 目录浏览、API、管理页面不应被搜索引擎收录
+      disallow: ["/projects/", "/api/", "/settings/"],
     },
     sitemap: `${base}/sitemap.xml`,
   };
 }
-

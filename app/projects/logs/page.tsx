@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { headers } from "next/headers";
 import DownloadLogsViewer from "@/components/DownloadLogsViewer";
+import LocalhostOnlyNotice from "@/components/LocalhostOnlyNotice";
 import { getProjectsZh } from "@/lib/serverData";
+import { isLocalRequest } from "@/lib/serverAuth";
 
 type SearchParams = {
   projectId?: string | string[];
@@ -18,6 +21,18 @@ export default async function DownloadLogsPage({
 }) {
   const { projectId } = await searchParams;
   const initialProjectId = Array.isArray(projectId) ? projectId[0] ?? "" : projectId ?? "";
+  const isLocal = isLocalRequest(await headers());
+
+  if (!isLocal) {
+    return (
+      <LocalhostOnlyNotice
+        title="仅限本机访问"
+        message="下载日志页面仅允许在运行服务器的本机（localhost）访问。"
+        backHref="/projects"
+        backLabel="返回项目"
+      />
+    );
+  }
 
   return (
     <section className="mx-auto max-w-6xl px-4 py-16">
