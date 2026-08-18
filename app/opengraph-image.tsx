@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
-import { siteZh } from "@/lib/data";
+import { getSiteZh } from "@/lib/serverData";
 
-export const runtime = "edge";
+export const runtime = "nodejs";
 
 export const size = {
   width: 1200,
@@ -11,8 +11,9 @@ export const size = {
 export const contentType = "image/png";
 
 export default function OGImage() {
-  const title = `${siteZh.ownerName} | ${siteZh.siteName}`;
-  const subtitle = "我的电脑项目文件浏览及下载";
+  const siteZh = getSiteZh();
+  const title = siteZh.siteName;
+  const subtitle = siteZh.heroTagline;
 
   return new ImageResponse(
     (

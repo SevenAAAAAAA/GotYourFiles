@@ -18,9 +18,10 @@ const rateLimitStore = new Map<string, number[]>();
 const folderSizeCache = new Map<string, { sizeBytes: number; expiresAt: number }>();
 const folderSizeInFlight = new Map<string, Promise<number>>();
 
-// 纯局域网使用：不做 CORS 放开（同源请求不需要跨域头），也不再信任任何跨域来源
+// 纯局域网使用：不做 CORS 放开（同源请求不需要跨域头），也不再信任任何跨域来源；
+// 统一附加 nosniff 防 MIME 嗅探
 function withCors(headers?: HeadersInit): HeadersInit {
-  return headers ?? {};
+  return { "X-Content-Type-Options": "nosniff", ...(headers ?? {}) };
 }
 
 function getProjectById(id: string) {
