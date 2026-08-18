@@ -11,7 +11,7 @@ type SendBody = {
   authToken?: string;
 };
 
-const LAN_AUTH_TOKEN = process.env.LAN_AUTH_TOKEN || "lan-chat-token-2026";
+const LAN_AUTH_TOKEN = process.env.LAN_AUTH_TOKEN ?? "";
 
 function normalizeHost(host: string) {
   return host.trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
