@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import path from "node:path";
-import { readdir, stat } from "node:fs/promises";
 import { notFound } from "next/navigation";
-import { getProjectsZh, shouldIgnoreDirectoryEntry } from "@/lib/serverData";
+import { headers } from "next/headers";
+import { getProjectsZh } from "@/lib/serverData";
+import { isLocalRequest } from "@/lib/serverAuth";
+import { listDirectoryEntries } from "@/lib/directoryListing";
 import DirectoryEntriesList from "@/components/DirectoryEntriesList";
 
 type Params = {
@@ -44,6 +46,7 @@ export default async function ProjectFolderPage({
 }) {
   const { id } = await params;
   const { p } = await searchParams;
+  const isLocal = isLocalRequest(await headers());
   const project = getProjectsZh().find((item) => item.id === id);
 
   if (!project) {
@@ -68,28 +71,11 @@ export default async function ProjectFolderPage({
   let entries: Array<{ name: string; type: "folder" | "file"; nextRelative: string; sizeBytes: number | null; modifiedAt: string }> = [];
 
   try {
-    const dirents = await readdir(browsingPath, { withFileTypes: true });
-    const visibleDirents = dirents.filter((entry) => !shouldIgnoreDirectoryEntry(entry.name));
-    entries = await Promise.all(
-      visibleDirents.map(async (entry) => {
-        const entryPath = path.join(browsingPath, entry.name);
-        const entryStats = await stat(entryPath);
-        return {
-          name: entry.name,
-          type: (entry.isDirectory() ? "folder" : "file") as "folder" | "file",
-          nextRelative: currentRelative ? `${currentRelative}/${entry.name}` : entry.name,
-          sizeBytes: entry.isFile() ? entryStats.size : null,
-          modifiedAt: entryStats.mtime.toISOString(),
-        };
-      }),
-    );
-    entries = entries
-      .sort((a, b) => {
-        if (a.type !== b.type) {
-          return a.type === "folder" ? -1 : 1;
-        }
-        return a.name.localeCompare(b.name);
-      });
+    const listed = await listDirectoryEntries(browsingPath);
+    entries = listed.map((entry) => ({
+      ...entry,
+      nextRelative: currentRelative ? `${currentRelative}/${entry.name}` : entry.name,
+    }));
   } catch {
     loadError = "目录读取失败，请确认路径存在并且当前进程有权限读取。";
   }
@@ -107,15 +93,19 @@ export default async function ProjectFolderPage({
               返回上一级
             </Link>
           ) : null}
-          <Link
-            href={currentRelative ? { pathname: `/projects/${id}/commits`, query: { p: currentRelative } } : `/projects/${id}/commits`}
-            className="text-primary hover:underline"
-          >
-            本地提交
-          </Link>
-          <Link href={{ pathname: "/projects/logs", query: { projectId: id } }} className="text-primary hover:underline">
-            下载日志
-          </Link>
+          {isLocal ? (
+            <Link
+              href={currentRelative ? { pathname: `/projects/${id}/commits`, query: { p: currentRelative } } : `/projects/${id}/commits`}
+              className="text-primary hover:underline"
+            >
+              本地提交
+            </Link>
+          ) : null}
+          {isLocal ? (
+            <Link href={{ pathname: "/projects/logs", query: { projectId: id } }} className="text-primary hover:underline">
+              下载日志
+            </Link>
+          ) : null}
           <Link href="/projects" className="text-primary hover:underline">
             返回项目
           </Link>

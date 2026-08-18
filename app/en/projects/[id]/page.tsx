@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import path from "node:path";
-import { readdir, stat } from "node:fs/promises";
 import { notFound } from "next/navigation";
-import { getProjectsEn, shouldIgnoreDirectoryEntry } from "@/lib/serverData";
+import { headers } from "next/headers";
+import { getProjectsEn } from "@/lib/serverData";
+import { isLocalRequest } from "@/lib/serverAuth";
+import { listDirectoryEntries } from "@/lib/directoryListing";
 import DirectoryEntriesList from "@/components/DirectoryEntriesList";
 
 type Params = {
@@ -44,6 +46,7 @@ export default async function ProjectFolderPageEN({
 }) {
   const { id } = await params;
   const { p } = await searchParams;
+  const isLocal = isLocalRequest(await headers());
   const project = getProjectsEn().find((item) => item.id === id);
 
   if (!project) {
@@ -68,28 +71,11 @@ export default async function ProjectFolderPageEN({
   let entries: Array<{ name: string; type: "folder" | "file"; nextRelative: string; sizeBytes: number | null; modifiedAt: string }> = [];
 
   try {
-    const dirents = await readdir(browsingPath, { withFileTypes: true });
-    const visibleDirents = dirents.filter((entry) => !shouldIgnoreDirectoryEntry(entry.name));
-    entries = await Promise.all(
-      visibleDirents.map(async (entry) => {
-        const entryPath = path.join(browsingPath, entry.name);
-        const entryStats = await stat(entryPath);
-        return {
-          name: entry.name,
-          type: (entry.isDirectory() ? "folder" : "file") as "folder" | "file",
-          nextRelative: currentRelative ? `${currentRelative}/${entry.name}` : entry.name,
-          sizeBytes: entry.isFile() ? entryStats.size : null,
-          modifiedAt: entryStats.mtime.toISOString(),
-        };
-      }),
-    );
-    entries = entries
-      .sort((a, b) => {
-        if (a.type !== b.type) {
-          return a.type === "folder" ? -1 : 1;
-        }
-        return a.name.localeCompare(b.name);
-      });
+    const listed = await listDirectoryEntries(browsingPath);
+    entries = listed.map((entry) => ({
+      ...entry,
+      nextRelative: currentRelative ? `${currentRelative}/${entry.name}` : entry.name,
+    }));
   } catch {
     loadError = "Cannot read this directory. Please check whether the path exists and is readable.";
   }
@@ -107,15 +93,19 @@ export default async function ProjectFolderPageEN({
               Back
             </Link>
           ) : null}
-          <Link
-            href={currentRelative ? { pathname: `/en/projects/${id}/commits`, query: { p: currentRelative } } : `/en/projects/${id}/commits`}
-            className="text-primary hover:underline"
-          >
-            Local Commits
-          </Link>
-          <Link href={{ pathname: "/en/projects/logs", query: { projectId: id } }} className="text-primary hover:underline">
-            Download Logs
-          </Link>
+          {isLocal ? (
+            <Link
+              href={currentRelative ? { pathname: `/en/projects/${id}/commits`, query: { p: currentRelative } } : `/en/projects/${id}/commits`}
+              className="text-primary hover:underline"
+            >
+              Local Commits
+            </Link>
+          ) : null}
+          {isLocal ? (
+            <Link href={{ pathname: "/en/projects/logs", query: { projectId: id } }} className="text-primary hover:underline">
+              Download Logs
+            </Link>
+          ) : null}
           <Link href="/en/projects" className="text-primary hover:underline">
             Back to Projects
           </Link>
